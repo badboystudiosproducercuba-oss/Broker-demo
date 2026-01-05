@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo Broker</title>
+  <meta name="theme-color" content="#5ec1ff" />
+  <style>
+    :root {
+      --bg:#0b0f1c; --panel:#12162a; --border:#1e2340;
+      --text:#eaeaf2; --muted:#9aa0b4;
+      --green:#3ddc97; --red:#f26b6b; --accent:#5ec1ff;
+    }
+    body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;}
+    .statusbar{display:flex;justify-content:space-between;padding:10px 14px;background:#0d1226;border-bottom:1px solid var(--border);}
+    .instrument-header{padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--border);}
+    .title-line{display:flex;gap:10px;}
+    .percent.green{color:var(--green);} .percent.muted{color:var(--muted);}
+    .chart-wrapper{position:relative;display:grid;grid-template-columns:56px 1fr;gap:8px;padding:8px 12px;background:var(--panel);}
+    .price-scale{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:12px;}
+    #chart{border:1px solid var(--border);border-radius:8px;background:#0e1326;}
+    .chart-overlay{position:absolute;right:20px;bottom:14px;background:rgba(20,24,44,0.8);padding:6px 8px;border-radius:6px;font-size:12px;}
+    .order-panel{padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--border);}
+    .order-row{display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap;}
+    .order-item{background:#0f1428;border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:120px;}
+    .label{color:var(--muted);font-size:12px;margin-bottom:4px;display:block;}
+    .amount-edit{display:flex;gap:6px;}
+    .amount-edit input{width:90px;background:#0c1022;border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:8px;}
+    .amt-btn{background:#0c1022;border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;cursor:pointer;}
+    .action-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;}
+    .action{padding:12px;border:none;border-radius:10px;font-weight:700;cursor:pointer;font-size:16px;}
+    .action.buy{background:var(--green);color:#06200b;} .action.sell{background:var(--red);color:#2b0606;}
+    .info-panels{padding:12px;display:grid;gap:12px;}
+    .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px;}
+    .panel h4{margin:0 0 8px;color:var(--muted);}
+    #positions,#notifications{list-style:none;margin:0;padding:0;}
+    #positions li,#notifications li{padding:6px;border-bottom:1px solid var(--border);font-size:13px;display:flex;justify-content:space-between;}
+  </style>
+</head>
+<body>
+  <header class="statusbar">
+    <div>5:18 a. m.</div>
+    <div>QT Real USD <span id="balance">1.84</span></div>
+  </header>
+
+  <section class="instrument-header">
+    <div class="title-line">
+      <strong>AUD/CAD OTC</strong>
+      <span class="percent green">0.34%</span>
+      <span class="percent muted">66%</span>
+    </div>
+    <div>Hora de cierre <strong id="close-time">05:23:18</strong> • <strong id="close-price">0.88600</strong></div>
+    <div id="timestamp">05:18:18 UTC-5</div>
+  </section>
+
+  <section class="chart-wrapper">
+    <div class="price-scale">
+      <span>0.88483</span><span>0.88400</span><span>0.88210</span>
+      <span>0.88000</span><span>0.87800</span><span>0.87600</span><span>0.87400</span>
+    </div>
+    <canvas id="chart" width="370" height="220"></canvas>
+    <div class="chart-overlay">Precio <strong id="last-price">0.88210</strong></div>
+  </section>
+
+  <section class="order-panel">
+    <div class="action-row">
+      <button id="buy-btn" class="action buy">COMPRAR</button>
+      <button id="sell-btn" class="action sell">VENDER</button>
+    </div>
+  </section>
+
+  <section class="info-panels">
+    <div class="panel"><h4>Operaciones</h4><ul id="positions"></ul></div>
+    <div class="panel"><h4>Notificaciones</h4><ul id="notifications"></ul></div>
+  </section>
+
+  <script>
+    const state={seriesUp:[],seriesDown:[],price:0.88210};
+    const el=id=>document.getElementById(id);
+
+    // Inicializar con datos simulados
+    for(let i=0;i<30;i++){
+      state.seriesUp.push(state.price+(Math.random()*0.002));
+      state.seriesDown.push(state.price-(Math.random()*0.002));
+    }
+
+    const canvas=el("chart");
+    const ctx=canvas.getContext("2d");
+    const w=canvas.width,h=canvas.height;
+
+    function drawLines(){
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle="#0e1326";
+      ctx.fillRect(0,0,w,h);
+
+      const all=[...state.seriesUp,...state.seriesDown];
+      const min=Math.min(...all);
+      const max=Math.max(...all);
+      const range=max-min;
+
+      function y(p){return h-((p-min)/range)*h;}
+
+      // Línea verde (alza)
+      ctx.strokeStyle="#3ddc97";
+      ctx.beginPath();
+      state.seriesUp.forEach((p,i)=>{
+        const x=i*(w/state.seriesUp.length);
+        const yy=y(p);
+        if(i===0) ctx.moveTo(x,yy); else ctx.lineTo(x,yy);
+      });
+      ctx.stroke();
+
+      // Línea roja (baja)
+      ctx.strokeStyle="#f26b6b";
+      ctx.beginPath();
+      state.seriesDown.forEach((p,i)=>{
+        const x=i*(w/state.seriesDown.length);
+        const yy=y(p);
+        if(i===0) ctx.moveTo(x,yy); else ctx.lineTo(x,yy);
+      });
+      ctx.stroke();
+    }
+
+    function updateSeries(){
+      const lastUp=state.seriesUp[state.seriesUp.length-1];
+      const lastDown=state.seriesDown[state.seriesDown.length-1];
+      state.seriesUp.push(lastUp+(Math.random()-0.5)*0.001);
+      state.seriesDown.push(lastDown+(Math.random()-0.5)*0.001);
+      if(state.seriesUp.length>60) state.seriesUp.shift();
+      if(state.seriesDown.length>60) state.seriesDown.shift();
+      state.price=(state.seriesUp[state.seriesUp.length-1]+state.seriesDown[state.seriesDown.length-1])/2;
+      el("last-price").textContent=state.price.toFixed(5);
+      drawLines();
+    }
+
+    setInterval(updateSeries,1000);
+    drawLines();
+
+    function notify(msg){
+      const ul=el("notifications");
+      const li=document.createElement("li");
+      li.textContent=msg;
+      ul.prepend(li);
+    }
+
+    el("buy-btn").addEventListener("click",()=>notify("Orden COMPRAR ejecutada"));
+    el("sell-btn").addEventListener("click",()=>notify("Orden VENDER ejecutada"));
+  </script>
+</body>
+</html>
